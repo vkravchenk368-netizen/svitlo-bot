@@ -1,31 +1,11 @@
-import os
-import re
-import json
-import urllib.request
+import os, re, json, urllib.request
 from datetime import datetime, timedelta, timezone
 
-BOT_TOKEN ="9246073509:AAEs4SESGrDjrUbCrfzwQvOMqhsYRt9G1II"
-CHANNEL_ID = "@nashe_verkhivtsevo"
-STATE_FILE = "state.json"
+BOT_TOKEN = "9246073509:AAEs4SESGrDjrUbCrfzwQvOMqhsYRt9G1II"
 
-def get_kyiv_time():
-    return datetime.now(timezone(timedelta(hours=2)))
-
-def fetch_html(url):
-    req = urllib.request.Request(
-        url,
-        headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
-    )
-    with urllib.request.urlopen(req, timeout=20) as resp:
-        return resp.read().decode("utf-8", errors="ignore")
 
 def send_telegram(text):
-    if not BOT_TOKEN:
-        print("Нет BOT_TOKEN!")
-        return
     url = "https://" + "api.telegram.org/bot" + BOT_TOKEN + "/sendMessage"
-
-
     data = json.dumps({
         "chat_id": CHANNEL_ID,
         "text": text,
@@ -33,71 +13,59 @@ def send_telegram(text):
         "disable_web_page_preview": True
     }).encode("utf-8")
     req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        print("Отправлено в Telegram:", resp.status)
+    urllib.request.urlopen(req, timeout=15)
 
 def main():
-    now = get_kyiv_time()
-    target = now + timedelta(minutes=15)
-    rounded_min = round(target.minute / 5) * 5
-    if rounded_min == 60:
-        return
-    check_slot = f"{target.hour:02d}:{rounded_min:02d}"
+    now = datetime.now(timezone(timedelta(hours=2)))
     today_str = now.strftime("%Y-%m-%d")
-    print(f"Проверка на {today_str}, целевое время отключения: {check_slot}")
+    now_mins = now.hour * 60 + now.minute
+    base_url = "https://" + "alerts.energy/dnipropetrovska-oblast/dtek-oblenergo/"
 
-    try:
-                html = fetch_html("https://" + "alerts.energy/dnipropetrovska-oblast/dtek-oblenergo")
-
-    except Exception as e:
-        print("Ошибка загрузки страницы:", e)
-        return
-
-    clean_text = re.sub(r"<[^>]+>", " ", html)
-    clean_text = re.sub(r"\s+", " ", clean_text)
-
-    groups_to_warn = []
+    by_slot = {}
     for i in range(1, 19):
-        group_name = f"{i}.1"
-        pattern = rf"(?:Черга|Група|Queue)?\s*{i}\.1\b([\s\S]{{0,250}}?)(?=(?:Черга|Група|Queue)?\s*{i+1}\.1\b|ЦЕК|Укрзалізниця|$)"
-        match = re.search(pattern, clean_text, re.IGNORECASE)
-        if match:
-            intervals = re.findall(r"\b\d{2}:\d{2}\s*[-–—]\s*\d{2}:\d{2}\b", match.group(1))
-            for interval in intervals:
-                start_time = re.split(r"[-–—]", interval)[0].strip()
-                if start_time == check_slot:
-                    groups_to_warn.append(group_name)
-                    break
-
-    if not groups_to_warn:
-        print("На это время отключений нет.")
-        return
-
-    state = {}
-    if os.path.exists(STATE_FILE):
+        q = f"{i}.1"
         try:
-            with open(STATE_FILE, "r", encoding="utf-8") as f:
-                state = json.load(f)
+            req = urllib.request.Request(base_url + q, headers={"User-Agent": "Mozilla/5.0"})
+            html = urllib.request.urlopen(req, timeout=15).read().decode("utf-8", errors="ignore")
         except Exception:
-            state = {}
+            continue
 
-    alert_key = f"{today_str}_{check_slot}"
-    if state.get(alert_key):
-        print("Предупреждение для этого слота уже отправлено.")
+        m = re.search(r'<meta[^>]+name=["\']description["\'][^>]+content=["\']([^"\']+)["\']', html, re.I)
+        text = m.group(1) if m else re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))[:1500]
+        if "відключень немає" in text.lower():
+            continue
+
+        part = re.split(r"вікна без відключень|без відключень|прибрано|режим", text, flags=re.I)[0]
+        for iv in re.findall(r"\b(\d{2}:\d{2})\s*[-–—]\s*\d{2}:\d{2}\b", part):
+            hh, mm = map(int, iv.split(":"))
+            diff = (hh * 60 + mm) - now_mins
+            if 5 <= diff <= 45:
+                by_slot.setdefault(iv, []).append(q)
+
+    if not by_slot:
         return
 
-    msg = (
-        f"⏳ <b>Увага! Через 15 хвилин (о {check_slot}) за графіком ДТЕК очікується відключення світла в таких групах:</b>\n\n"
-        f"⚡ <b>{', '.join(groups_to_warn)}</b>\n\n"
-        f"Готуємося та заряджаємо гаджети! 🔋\n\n"
-        f"👉 Підписатися на НАШЕ ВЕРХІВЦЕВЕ: https://t.me"
-    )
-    send_telegram(msg)
-    state[alert_key] = True
-    with open(STATE_FILE, "w", encoding="utf-8") as f:
-        json.dump(state, f)
+    state = json.load(open(STATE_FILE, "r")) if os.path.exists(STATE_FILE) else {}
+    changed = False
+
+    for slot, groups in sorted(by_slot.items()):
+        key = f"{today_str}_{slot}"
+        if state.get(key):
+            continue
+        hh, mm = map(int, slot.split(":"))
+        mins_left = (hh * 60 + mm) - now_mins
+        msg = (
+            f"⏳ <b>Увага! Через {mins_left} хвилин (о {slot}) за графіком ДТЕК очікується відключення світла в таких групах:</b>\n\n"
+            f"⚡ <b>{', '.join(groups)}</b>\n\n"
+            f"Готуємося та заряджаємо гаджети! 🔋\n\n"
+            f"👉 Підписатися на НАШЕ ВЕРХІВЦЕВЕ: https://" + "t.me/nashe_verkhivtsevo"
+        )
+        send_telegram(msg)
+        state[key] = True
+        changed = True
+
+    if changed:
+        json.dump(state, open(STATE_FILE, "w"))
 
 if __name__ == "__main__":
     main()
-    
-
