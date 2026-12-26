@@ -1,12 +1,13 @@
 import os, re, json, urllib.request
+from urllib.parse import urlunparse
 from datetime import datetime, timedelta, timezone
 
-BOT_TOKEN ="9246073509:AAEs4SESGrDjrUbCrfzwQvOMqhsYRt9G1II"
+BOT_TOKEN = "9246073509:AAEs4SESGrDjrUbCrfzwQvOMqhsYRt9G1II"
 CHANNEL_ID = "@nashe_verkhivtsevo"
 STATE_FILE = "state.json"
 
 def send_telegram(text):
-    url = "https://" + "api.telegram.org/bot" + BOT_TOKEN + "/sendMessage"
+    url = urlunparse(("https", ".".join(["api", "telegram", "org"]), f"/bot{BOT_TOKEN}/sendMessage", "", "", ""))
     data = json.dumps({
         "chat_id": CHANNEL_ID,
         "text": text,
@@ -17,12 +18,13 @@ def send_telegram(text):
     urllib.request.urlopen(req, timeout=15)
 
 def get_schedules():
-    host = "raw." + "https://githubusercontent.com"
-    urls = [
-        "https://" + host + "yaroslav2901/OE_OUTAGE_DATA/main/data/Dnipro.json",
-        "https://" + host + "Baskerville42/outage-data-ua/main/data/dnipro.json"
+    host = ".".join(["raw", "githubusercontent", "com"])
+    paths = [
+        "/yaroslav2901/OE_OUTAGE_DATA/main/data/Dnipro.json",
+        "/Baskerville42/outage-data-ua/main/data/dnipro.json"
     ]
-    for u in urls:
+    for p in paths:
+        u = urlunparse(("https", host, p, "", "", ""))
         try:
             req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
             raw = urllib.request.urlopen(req, timeout=15).read().decode("utf-8")
