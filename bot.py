@@ -1,8 +1,9 @@
 import os, re, json, urllib.request
 from datetime import datetime, timedelta, timezone
 
-BOT_TOKEN = "9246073509:AAEs4SESGrDjrUbCrfzwQvOMqhsYRt9G1II"
-
+BOT_TOKEN ="9246073509:AAEs4SESGrDjrUbCrfzwQvOMqhsYRt9G1II"
+CHANNEL_ID = "@nashe_verkhivtsevo"
+STATE_FILE = "state.json"
 
 def send_telegram(text):
     url = "https://" + "api.telegram.org/bot" + BOT_TOKEN + "/sendMessage"
@@ -16,10 +17,10 @@ def send_telegram(text):
     urllib.request.urlopen(req, timeout=15)
 
 def get_schedules():
-    # Источник 1: GitHub-зеркало официальных графиков ДТЭК Днепропетровской области (открытый JSON)
+    host = "raw." + "https://githubusercontent.com"
     urls = [
-        "https://" + "https://githubusercontent.com",
-        "https://" + "https://githubusercontent.com"
+        "https://" + host + "yaroslav2901/OE_OUTAGE_DATA/main/data/Dnipro.json",
+        "https://" + host + "Baskerville42/outage-data-ua/main/data/dnipro.json"
     ]
     for u in urls:
         try:
@@ -43,10 +44,8 @@ def main():
         print("Не удалось получить данные ни из одного источника.")
         return
 
-    # Разбираем расписание на сегодня из JSON
     by_slot = {}
     fact = data.get("fact", {}).get("data", {})
-    # Берем сегодняшнюю метку времени (начало суток по Киеву)
     today_ts = None
     for ts_key in fact.keys():
         dt = datetime.fromtimestamp(int(ts_key), timezone(timedelta(hours=2)))
@@ -60,16 +59,13 @@ def main():
     if today_ts:
         day_data = fact[today_ts]
         for group_key, hours_map in day_data.items():
-            # Очищаем имя группы (например GPV1.1 -> 1.1)
             q = re.sub(r"[^0-9.]", "", group_key)
             if not q:
                 continue
-            # Проверяем переход со света (yes) на отключение (no / maybe / first / second)
             for h in range(1, 25):
                 val = str(hours_map.get(str(h), "yes"))
                 prev_val = str(hours_map.get(str(h - 1), "yes")) if h > 1 else "yes"
                 start_min = None
-                # Час h в формате ДТЭК означает интервал с (h-1):00 до h:00
                 if val in ("no", "first") and prev_val not in ("no", "second"):
                     start_min = (h - 1) * 60
                 elif val == "second":
@@ -77,7 +73,7 @@ def main():
                 if start_min is not None:
                     diff = start_min - now_mins
                     slot_str = f"{start_min // 60:02d}:{start_min % 60:02d}"
-                    print(f"Группа {q}: найдено отключение в {slot_str} (через {diff} мин)")
+                    print(f"Группа {q}: отключение в {slot_str} (через {diff} мин)")
                     if 5 <= diff <= 45:
                         by_slot.setdefault(slot_str, []).append(q)
 
