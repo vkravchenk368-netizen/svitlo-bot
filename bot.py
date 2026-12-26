@@ -23,7 +23,7 @@ def send_telegram(text):
     if not BOT_TOKEN:
         print("Нет BOT_TOKEN!")
         return
-                url = "https://" + "api.telegram.org/bot" + BOT_TOKEN + "/sendMessage"
+    url = "https://" + "api.telegram.org/bot" + BOT_TOKEN + "/sendMessage"
 
 
     data = json.dumps({
