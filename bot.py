@@ -23,7 +23,8 @@ def send_telegram(text):
     if not BOT_TOKEN:
         print("Нет BOT_TOKEN!")
         return
-            html = fetch_html("https://" + "alerts.energy/dnipropetrovska-oblast/dtek-oblenergo")
+                url = "https://" + "api.telegram.org/bot" + BOT_TOKEN + "/sendMessage"
+
 
     data = json.dumps({
         "chat_id": CHANNEL_ID,
@@ -46,7 +47,8 @@ def main():
     print(f"Проверка на {today_str}, целевое время отключения: {check_slot}")
 
     try:
-        html = fetch_html("https://alerts.energy")
+                html = fetch_html("https://" + "alerts.energy/dnipropetrovska-oblast/dtek-oblenergo")
+
     except Exception as e:
         print("Ошибка загрузки страницы:", e)
         return
