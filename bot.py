@@ -4,7 +4,8 @@ import json
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
-BOT_TOKEN =9246073509:AAEVbTlAs80ywE7eB_5SwMZNrXS6vhn839Q
+BOT_TOKEN ="
+9246073509:AAEs4SESGrDjrUbCrfzwQvOMqhsYRt9G1II"
 CHANNEL_ID = "@nashe_verkhivtsevo"
 STATE_FILE = "state.json"
 
