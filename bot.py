@@ -23,7 +23,8 @@ def send_telegram(text):
     if not BOT_TOKEN:
         print("Нет BOT_TOKEN!")
         return
-    url = f"https://telegram.org{BOT_TOKEN}/sendMessage"
+            html = fetch_html("https://" + "alerts.energy/dnipropetrovska-oblast/dtek-oblenergo")
+
     data = json.dumps({
         "chat_id": CHANNEL_ID,
         "text": text,
