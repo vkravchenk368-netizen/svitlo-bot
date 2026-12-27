@@ -2,7 +2,8 @@ import os, re, json, urllib.request
 from urllib.parse import urlunparse
 from datetime import datetime, timedelta, timezone
 
-BOT_TOKEN = "9246073509:AAEs4SESGrDjrUbCrfzwQvOMqhsYRt9G1II"
+BOT_TOKEN = os.environ.get("BOT_TOKEN")
+
 CHANNEL_ID = "@nashe_verkhivtsevo"
 STATE_FILE = "state.json"
 
