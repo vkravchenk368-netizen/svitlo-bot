@@ -18,15 +18,22 @@ def send_telegram(text):
     urllib.request.urlopen(req, timeout=15)
 
 def check_dtek_official_emergency():
-    # Читаем последние посты напрямую с публичной веб-версии официального канала ДТЭК (t.me/s/dtek_ua)
     u = urlunparse(("https", ".".join(["t", "me"]), "/s/dtek_ua", "", "", ""))
     try:
         req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
         html = urllib.request.urlopen(req, timeout=15).read().decode("utf-8", errors="ignore")
-        posts = re.findall(r'<div class="tgme_widget_message_text[^"]*"[^>]*>([\s\S]*?)</div>', html)
-        # Проверяем последние 8 постов канала ДТЭК снизу вверх (от самых свежих)
-        for raw_post in reversed(posts[-8:]):
-            txt = re.sub(r"<[^>]+>", " ", raw_post).lower()
+        blocks = html.split('class="tgme_widget_message_wrap')
+        now_utc = datetime.now(timezone.utc)
+        for block in reversed(blocks[-8:]):
+            tm = re.search(r'<time datetime="([^"]+)"', block)
+            if tm:
+                post_dt = datetime.fromisoformat(tm.group(1).replace("Z", "+00:00"))
+                if (now_utc - post_dt).total_seconds() > 12 * 3600:
+                    continue
+            msg_m = re.search(r'<div class="tgme_widget_message_text[^"]*"[^>]*>([\s\S]*?)</div>', block)
+            if not msg_m:
+                continue
+            txt = re.sub(r"<[^>]+>", " ", msg_m.group(1)).lower()
             if "дніпропетров" in txt or "дніпр" in txt:
                 if "скасовано" in txt or "повертаємось до графіків" in txt or "повертаємося до графіків" in txt:
                     return False
@@ -59,7 +66,6 @@ def main():
 
     state = json.load(open(STATE_FILE, "r")) if os.path.exists(STATE_FILE) else {}
 
-    # 1. Сначала сверяемся напрямую с официальным Telegram-каналом ДТЭК
     if check_dtek_official_emergency():
         em_key = f"{today_str}_dtek_emergency"
         if not state.get(em_key):
@@ -71,10 +77,8 @@ def main():
             send_telegram(msg)
             state[em_key] = True
             json.dump(state, open(STATE_FILE, "w"))
-        print("Официальный ДТЭК сообщил об экстренных отключениях — плановые графики остановлены.")
         return
 
-    # 2. Если экстренных отключений в канале ДТЭК нет — работаем по плановым графикам
     data = get_schedules()
     if not data:
         return
